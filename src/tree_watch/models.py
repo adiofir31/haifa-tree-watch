@@ -192,6 +192,34 @@ class Licence:
         return self.address or self.block_text
 
     @property
+    def reference(self) -> tuple[str, str]:
+        """A label and a number a reader can look the licence up by.
+
+        The two sources identify things differently, and conflating them would
+        mislead someone trying to file an objection:
+
+        * Yeela issues a 7-digit ``licenseId``, which is what its public grid
+          shows. That is a licence.
+        * The municipality publishes a request number (``מספר בקשה``, column 14
+          of the PDF). It is unique and stable — 2,329 municipal records carry
+          2,329 distinct numbers, and the same number has pointed at the same
+          address across every snapshot since the dashboard began — but it is a
+          *request* number, not a licence number.
+
+        A Yeela request still under review has no ``licenseId`` yet, so it falls
+        back to its ``requestId`` under the request label.
+        """
+        if self.source is Source.YEELA and self.licence_id:
+            return "רישיון", self.licence_id
+        return "בקשה", self.source_id
+
+    @property
+    def reference_text(self) -> str:
+        """The reference as message markup, tap-to-copy in Telegram."""
+        label, value = self.reference
+        return f"{label}: <code>{value}</code>" if value else ""
+
+    @property
     def species_text(self) -> str:
         parts = []
         for name, count in sorted(self.species.items(), key=lambda kv: -kv[1]):

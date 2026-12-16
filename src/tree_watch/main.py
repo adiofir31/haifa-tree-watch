@@ -82,6 +82,11 @@ def format_licence_line(record: Licence) -> str:
     if record.geo_approximate:
         parts.append("| <i>שכונה משוערת</i>")
     parts.append(f"| <i>מקור: {record.source.label}</i>")
+    # The number a reader needs to find this licence at the source. Last on the
+    # line, next to the source it belongs to, because the two only mean
+    # anything together.
+    if record.reference_text:
+        parts.append(f"| {record.reference_text}")
     return " ".join(parts)
 
 
@@ -148,6 +153,8 @@ def build_pending_message(records: list[Licence], today: date) -> str:
             bits.append(f"| {record.block_text}")
         if record.applicant:
             bits.append(f"| מבקש: {record.applicant}")
+        if record.reference_text:
+            bits.append(f"| {record.reference_text}")
         lines.append(" ".join(bits))
     lines.append(f"\n📅 <i>עדכון: {today.strftime('%d/%m/%Y')}</i>")
     return "\n".join(lines)

@@ -8,8 +8,12 @@ objection with the national Forestry Officer. The information is public, but it
 is split between a 400-page PDF table on the municipality's website and a
 paginated API at the Ministry of Agriculture — and neither tells you which
 neighbourhood a street is in. This project merges the two sources, resolves each
-address to a neighbourhood, and posts one readable daily digest. It also
-publishes a [dashboard](#dashboard) over the whole history.
+address to a neighbourhood, and posts one readable daily digest.
+
+**[Open the dashboard](https://adiofir31.github.io/haifa-tree-watch/)** — every
+licence since 2017, filterable by year and neighbourhood, with a CSV export.
+
+[![A monthly timeline of trees licensed for felling in Haifa, with ranked neighbourhoods and streets below it](docs/screenshot.png)](https://adiofir31.github.io/haifa-tree-watch/)
 
 ## How it works
 
@@ -288,15 +292,37 @@ python tools\build_stats.py --from-fixtures     # no network, uses tests/fixture
 `docs/index.html` reads that JSON and does all the filtering in the browser:
 multi-select by year and neighbourhood, single-select by source and action, a
 monthly timeline, ranked neighbourhoods, streets and species, the largest
-licences, and a CSV export of whatever is on screen. There is no server and no
-database. Published through GitHub Pages from the `docs/` folder.
+licences, and a CSV export of whatever is on screen. There is no server, no
+database and no build step — GitHub Pages serves `docs/` as it is, and the whole
+dataset is a single JSON file of a couple of megabytes.
 
 State is deliberately not the source: it only holds what has been reported since
-the cutover, while the sources go back to 2009 for the municipal table and late
-2024 for Yeela.
+the cutover, while the sources reach back to 2017 for the municipal table and
+late 2024 for Yeela.
 
 The two sources date things differently and there is no honest way to merge
 them, so both dates are carried and the page says which one it is grouping by.
+
+### What the numbers do not say
+
+A licence is not a felling. Many are conditional on a building permit that has
+not been issued, so these are approvals rather than trees on the ground. The
+count is also a floor rather than a total: trees under the trunk-diameter
+threshold and exempt species need no licence at all, and felling without one
+leaves no trace in either source.
+
+`שכונה לא ידועה` is reliably one of the largest rows. Those are licences whose
+address is a description rather than an address — a stretch of road, a
+development site, a project boundary — and they skew large, because that is how
+infrastructure projects tend to be recorded. Working that number down is what
+`data/landmarks.csv` is for.
+
+### Keeping it current
+
+`run_tree_bot.bat` rebuilds `docs/data/stats.json` after the evening run and
+pushes it, so the page follows the bot. That step is deliberately isolated from
+the run's exit code: the alert is the job and the dashboard is a bonus, so a
+failed `git push` must never mask a failed send.
 
 ## Tests
 
@@ -329,7 +355,7 @@ src/tree_watch/
     yeela.py        the Ministry of Agriculture API
 tools/              run by hand, never in production
 data/               indexes, aliases, landmarks, state, backups
-docs/               the published dashboard
+docs/               the published dashboard and its screenshot
 tests/              unittest suite and real fixtures
 ```
 
