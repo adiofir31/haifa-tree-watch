@@ -481,8 +481,36 @@ async function boot(){
     }
   }
   DATA = payload.records || [];
+  // State the period next to the total. The total only means something against
+  // the years it covers, and leaving that implicit is what made visitors read
+  // the figure as spread over "2009 onwards".
+  var per = payload.period || {};
+  var span = (per.first && per.last)
+    ? (per.first === per.last ? per.first : per.first + "–" + per.last)
+    : "";
   el("stamp").textContent =
-    "עודכן " + hebDate(payload.generated) + " · " + num(DATA.length) + " רישיונות";
+    "עודכן " + hebDate(payload.generated) + " · " + num(DATA.length) + " רישיונות"
+    + (span ? " · " + span : "");
+
+  // A source can be stale: when it is unreachable its records are carried over
+  // from the last good build rather than dropped, and that has to be visible —
+  // otherwise old numbers read as today's.
+  var names = {haifa_pdf: "טבלת העירייה", yeela: "מערכת יעלה"};
+  var stale = Object.keys(payload.sources || {})
+    .filter(function(k){ return payload.sources[k].ok === false; })
+    .map(function(k){
+      var asOf = payload.sources[k].as_of;
+      return (names[k] || k) + (asOf ? " — נכון ל־" + hebDate(asOf) : "");
+    });
+  if (stale.length) {
+    var warn = document.createElement("p");
+    warn.className = "hint";
+    warn.style.cssText = "margin:.6rem 0 0;padding:.5rem .7rem;border-radius:8px;"
+      + "background:#fff4e5;border:1px solid #f0c67d;color:#7a4b00";
+    warn.textContent = "⚠️ מקור אינו זמין כרגע, והנתונים ממנו אינם מעודכנים: "
+      + stale.join(" · ");
+    el("stamp").insertAdjacentElement("afterend", warn);
+  }
   buildFilters();
   buildGroups();
   buildContact();

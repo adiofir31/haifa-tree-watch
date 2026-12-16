@@ -77,4 +77,11 @@ echo [%DATE% %TIME%] starting tree-watch >> "%PROJECT%\logs\run.log"
 set "RC=%ERRORLEVEL%"
 echo [%DATE% %TIME%] finished with exit code %RC% >> "%PROJECT%\logs\run.log"
 
+REM Refresh the public dashboard. Never let this fail the run — the alert is the
+REM job, the dashboard is a bonus, so nothing here touches %RC%.
+"%PYTHON%" tools\build_stats.py --out docs\data\stats.json >> "%PROJECT%\logs\run.log" 2>&1
+git add docs/data/stats.json >> "%PROJECT%\logs\run.log" 2>&1
+git diff --cached --quiet || git commit -m "dashboard data %DATE%" >> "%PROJECT%\logs\run.log" 2>&1
+git push >> "%PROJECT%\logs\run.log" 2>&1
+
 endlocal & exit /b %RC%

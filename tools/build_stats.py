@@ -152,11 +152,20 @@ def to_record(licence, match, date_kind: str) -> dict:
     }
 
 
+def load_previous(path: Path) -> dict | None:
+    """The dataset from the last successful build, if there is one."""
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
 def build_dataset(args) -> dict:
     geo = GeoIndex()
     resolve = make_resolver(geo)
     records: list[dict] = []
     problems: list[str] = []
+    failed_sources: list[str] = []
 
     if not args.skip_pdf:
         try:
@@ -168,6 +177,7 @@ def build_dataset(args) -> dict:
         except Exception as exc:  # noqa: BLE001
             log.exception("municipal source failed")
             problems.append(f"municipal: {exc}")
+            failed_sources.append("haifa_pdf")
 
     if not args.skip_yeela:
         try:
@@ -179,9 +189,57 @@ def build_dataset(args) -> dict:
         except Exception as exc:  # noqa: BLE001
             log.exception("Yeela source failed")
             problems.append(f"yeela: {exc}")
+            failed_sources.append("yeela")
 
     if problems and not records:
         sys.exit("[!] both sources failed:\n  " + "\n  ".join(problems))
+
+    # A source that failed must NOT silently vanish from the dashboard. This
+    # file is rebuilt from scratch every day, so without this the first 504 from
+    # the municipality erases its entire archive — which is exactly what
+    # happened between 13 and 15 December 2026: 2,951 records became 653.
+    # Carry the failed source's records forward from the last good build and
+    # say, in the payload, how old they are.
+    previous = load_previous(args.out) if not args.skip_carry_forward else None
+    source_status: dict[str, dict] = {}
+    for name in ("haifa_pdf", "yeela"):
+        skipped = (name == "haifa_pdf" and args.skip_pdf) or (
+            name == "yeela" and args.skip_yeela
+        )
+        if skipped:
+            continue
+        if name not in failed_sources:
+            source_status[name] = {"ok": True, "as_of": date.today().isoformat()}
+            continue
+
+        carried = [r for r in (previous or {}).get("records", []) if r["source"] == name]
+        as_of = (previous or {}).get("sources", {}).get(name, {}).get("as_of") \
+            or (previous or {}).get("generated")
+        if carried:
+            records.extend(carried)
+            log.warning(
+                "%s failed; carried %d record(s) forward from %s", name, len(carried), as_of
+            )
+        else:
+            log.error("%s failed and there is nothing to carry forward", name)
+        source_status[name] = {"ok": False, "as_of": as_of, "carried": len(carried)}
+
+    # Drop records from before the table's real coverage begins. The municipal
+    # archive nominally reaches back to 2009, but the yearly counts show it
+    # ramping up rather than covering those years: 1 row for 2009, none for
+    # 2010-2016, 2 for 2017, none for 2018, 60 for 2019 — against 218 for 2020
+    # and 350-530 a year since. 2019 is a partial year, not a quiet one.
+    # Keeping any of it advertises coverage that does not exist and makes the
+    # running total look spread over far longer than it really spans.
+    cutoff = f"{args.min_year}-01-01"
+    dropped = [r for r in records if r["date"] and r["date"] < cutoff]
+    if dropped:
+        records = [r for r in records if not (r["date"] and r["date"] < cutoff)]
+        log.info(
+            "dropped %d record(s) dated before %s (%d trees): %s",
+            len(dropped), args.min_year, sum(r["fell"] for r in dropped),
+            ", ".join(sorted(r["date"] for r in dropped)[:6]),
+        )
 
     dated = [r for r in records if r["date"]]
     undated = len(records) - len(dated)
@@ -197,9 +255,16 @@ def build_dataset(args) -> dict:
 
     return {
         "generated": date.today().isoformat(),
+        "sources": source_status,
+        "period": {
+            "min_year": args.min_year,
+            "first": years[0] if years else None,
+            "last": years[-1] if years else None,
+        },
         "counts": {
             "records": len(records),
             "undated": undated,
+            "dropped_before_min_year": len(dropped),
             "by_source": dict(by_source),
             "fell_total": sum(r["fell"] for r in records),
         },
@@ -249,6 +314,16 @@ def main() -> None:
                              "for looking at it before publishing anything")
     parser.add_argument("--from-fixtures", action="store_true",
                         help="use tests/fixtures instead of the network")
+    parser.add_argument(
+        "--min-year", type=int, default=2020,
+        help="drop records dated before this year (default: 2020, the first "
+             "year the municipal table covers fully); 0 keeps everything",
+    )
+    parser.add_argument(
+        "--skip-carry-forward", action="store_true",
+        help="rebuild purely from live sources; a failing source is then simply "
+             "absent from the output (the old, lossy behaviour)",
+    )
     parser.add_argument("--skip-pdf", action="store_true")
     parser.add_argument("--skip-yeela", action="store_true")
     parser.add_argument("--log-level", default="INFO")
