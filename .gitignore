@@ -29,3 +29,12 @@ tree_stats.html
 
 # any copy of the state file
 data/state.jsonl*
+# stray local files, kept on disk but not in the repo
+# - docs/data/index.html: a copy of the dashboard page saved into the data
+#   folder by mistake. The site is served from docs/index.html; a second page
+#   at docs/data/index.html would be published too, at /data/, and quietly
+#   serve a frozen September copy to anyone who found it.
+docs/data/index.html
+# - yeela_now.json: a 1.8 MB raw API dump. The real API fixture lives at
+#   tests/fixtures/yeela_full.json; regenerate with tools/diag_yeela.py.
+yeela_now.json
