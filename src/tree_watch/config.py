@@ -28,10 +28,33 @@ STATE_FILE = DATA_DIR / "state.jsonl"
 LEGACY_STATE = ROOT / "sent_licenses.txt"
 
 # --- sources ----------------------------------------------------------------
-PDF_URL = (
+# The table lives on one of the municipality's numbered hosts, and it moves.
+# Around 2026-12-12 www2 and www3 both began returning 504 while www5 served
+# the same file and kept being updated; the link on the municipality's own
+# uprooting-trees page stayed pointed at the dead www3 for about a fortnight,
+# so the table was unreachable for the public that whole time. On 2026-12-28
+# they repointed that link at https://www5.haifa.muni.il/trees/ — a directory
+# URL whose default document is the PDF. That is now the officially published
+# address, so it is the primary here: it survives a rename of the file and
+# carries no percent-encoded Hebrew.
+#
+# The fallbacks are the explicit filename on www5 (in case the directory's
+# default document is ever unset) and the long-published www3 URL (in case the
+# migration is reversed). haifa_pdf._download() tries them in order and logs
+# which host answered.
+PDF_URL = "https://www5.haifa.muni.il/trees/"
+PDF_URL_FALLBACKS = (
+    "https://www5.haifa.muni.il/trees/"
+    "%D7%A8%D7%A9%D7%99%D7%9E%D7%AA%20%D7%91%D7%A7%D7%A9%D7%95%D7%AA.pdf",
     "https://www3.haifa.muni.il/trees/"
-    "%D7%A8%D7%A9%D7%99%D7%9E%D7%AA%20%D7%91%D7%A7%D7%A9%D7%95%D7%AA.pdf"
+    "%D7%A8%D7%A9%D7%99%D7%9E%D7%AA%20%D7%91%D7%A7%D7%A9%D7%95%D7%AA.pdf",
 )
+# The municipality's own page about felling, for the public-facing message.
+MUNI_TREES_PAGE = (
+    "https://www.haifa.muni.il/development-and-construction/"
+    "engineering-administration/uprooting-trees/"
+)
+
 YEELA_URL = (
     "https://yeela-trees.moag.gov.il/api/Fo/FOServiceRequest/"
     "getFOGridPublicityLicenses"

@@ -58,21 +58,16 @@ log = logging.getLogger("build_stats")
 # --------------------------------------------------------------------------
 
 def load_pdf_pages_live() -> list:
-    import pdfplumber
-    import requests
+    """Fetch the table through the bot's own source module.
 
-    url = getattr(config, "PDF_URL")
-    log.info("downloading the municipal PDF")
-    response = requests.get(url, timeout=(10, 120))
-    response.raise_for_status()
-    pages = []
-    with pdfplumber.open(io.BytesIO(response.content)) as pdf:
-        log.info("municipal PDF: %d pages", len(pdf.pages))
-        for page in pdf.pages:
-            table = page.extract_table()
-            if table:
-                pages.append([[("" if c is None else str(c)) for c in row] for row in table])
-    return pages
+    This used to be a bare ``requests.get`` on ``config.PDF_URL``, which meant
+    the dashboard build did not get the retries or the host fallback that the
+    bot has — so a host move broke the dashboard even when the bot coped.
+    Reuse the one implementation instead of keeping a second, weaker copy.
+    """
+    from tree_watch.sources import haifa_pdf
+
+    return haifa_pdf.fetch()
 
 
 def load_pdf_pages_fixture() -> list:

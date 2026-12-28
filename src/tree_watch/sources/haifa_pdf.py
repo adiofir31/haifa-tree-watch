@@ -33,6 +33,7 @@ from __future__ import annotations
 import io
 import logging
 from datetime import date, datetime
+from urllib.parse import urlsplit
 
 import pdfplumber
 
@@ -269,15 +270,60 @@ def relevant(records: list[Licence], today: date | None = None) -> list[Licence]
     return [r for r in records if r.appeal_last and r.appeal_last >= today]
 
 
+def _download(url: str | None = None) -> bytes:
+    """Fetch the PDF, falling back to the other known hosts.
+
+    The municipality serves the same file from several numbered hosts and has
+    moved between them without notice (see config.PDF_URL). Trying each in turn
+    means one dead host costs a run's municipal data only if *all* of them are
+    down. The host that answered is logged, so a silent migration shows up in
+    the log instead of as a mysterious outage.
+    """
+    candidates = [url] if url else [config.PDF_URL, *config.PDF_URL_FALLBACKS]
+    failures: list[str] = []
+    for index, candidate in enumerate(candidates):
+        host = urlsplit(candidate).netloc
+        log.info("downloading municipal PDF from %s", host)
+        try:
+            response = net.get(candidate)
+        except net.FetchError as exc:
+            failures.append(f"{host}: {exc}")
+            log.warning("municipal PDF: %s did not answer (%s)", host, exc)
+            continue
+        # The primary URL is a *directory* whose default document is the PDF.
+        # If that default is ever unset, the server answers 200 with a listing
+        # or an error page, and pdfplumber would fail on HTML with a confusing
+        # error. Check the magic bytes and treat anything else as a failure so
+        # the next candidate gets its turn.
+        if not response.content.startswith(b"%PDF"):
+            preview = response.content[:60].decode("utf-8", "replace")
+            failures.append(f"{host}: 200 but not a PDF ({preview!r})")
+            log.warning(
+                "municipal PDF: %s answered 200 but the body is not a PDF (%r)",
+                host,
+                preview,
+            )
+            continue
+        if index:
+            log.warning(
+                "municipal PDF: served by fallback %s — %s failed. If this "
+                "keeps happening, make it the primary in config.",
+                candidate,
+                ", ".join(candidates[:index]),
+            )
+        log.info("municipal PDF: %d bytes from %s", len(response.content), host)
+        return response.content
+    raise net.FetchError(
+        "municipal PDF: every known host failed —\n  " + "\n  ".join(failures)
+    )
+
+
 def fetch(url: str | None = None) -> list[list[list[str]]]:
     """Download the PDF and extract every page's table."""
-    url = url or config.PDF_URL
-    log.info("downloading municipal PDF")
-    response = net.get(url)
-    log.info("municipal PDF: %d bytes", len(response.content))
+    content = _download(url)
 
     tables: list[list[list[str]]] = []
-    with pdfplumber.open(io.BytesIO(response.content)) as pdf:
+    with pdfplumber.open(io.BytesIO(content)) as pdf:
         log.info("municipal PDF: %d pages", len(pdf.pages))
         for page in pdf.pages:
             table = page.extract_table()

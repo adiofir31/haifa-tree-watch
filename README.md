@@ -38,6 +38,40 @@ This is counterintuitive and tempting to "simplify" into a bug. The parsers are
 separate on purpose, and there is a test on each side that fails if the two are
 ever merged.
 
+#### The municipal PDF moves between hosts
+
+The municipality serves the table from numbered hosts (`www2` … `www5`) and has
+moved it without announcing it. Around 2026-12-12 `www2` and `www3` both began
+returning `504` while `www5` kept serving — and updating — the same file, but
+the link on the municipality's own [uprooting-trees page][uproot] stayed pointed
+at the dead `www3` for about a fortnight, so the table was unreachable for the
+public that whole time. On 2026-12-28 they repointed that link at
+`https://www5.haifa.muni.il/trees/`.
+
+`config.PDF_URL` is that published directory URL: its default document is the
+PDF, so it needs no percent-encoded Hebrew filename and survives a rename.
+`config.PDF_URL_FALLBACKS` keeps the explicit `www5` filename (in case the
+directory default is ever unset) and the long-published `www3` URL (in case the
+move is reversed). `haifa_pdf._download()` tries each in turn and logs which
+host answered; a fallback hit is logged at `WARNING`, because it means they have
+moved again.
+
+Two failure modes are handled deliberately:
+
+- **Every host down** → the source fails loudly. An empty table would be
+  indistinguishable from "the municipality published nothing today".
+- **200 that is not a PDF** → treated as a failure, not parsed. Because the
+  primary is a directory, an unset default document would return a listing or
+  an error page, and feeding that to `pdfplumber` looks like a parser bug.
+
+If `www5` stops answering, probe the numbered hosts again:
+
+```powershell
+0..7 | % { $n = if ($_ -eq 0) { "" } else { $_ }; "www$n -> " + (curl.exe -s -o NUL -w '%{http_code}' "https://www$n.haifa.muni.il/trees/") }
+```
+
+[uproot]: https://www.haifa.muni.il/development-and-construction/engineering-administration/uprooting-trees/
+
 The two also disagree on what a row means and how it is dated. Yeela gives one
 row per licence × species with three independent counters (`unproot`, `copying`,
 `conservation`) and dates by approval. The municipal table gives one row per
